@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Firebase RTDB CRUD 예제</title>
+    <style>
+      li {
+        cursor: pointer;
+      }
+      li.selected {
+        background-color: #e0f0ff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>회원 정보 관리 (이름/나이/이메일)</h1>
+
+    <div>
+      <label>이름: <input id="nameInput" type="text" /></label><br />
+      <label>나이: <input id="ageInput" type="number" /></label><br />
+      <label>이메일: <input id="emailInput" type="email" /></label><br /><br />
+
+      <button id="createBtn">등록</button>
+      <button id="updateBtn">수정</button>
+      <button id="deleteBtn">삭제</button>
+      <button id="loadBtn">리스트 불러오기</button>
+    </div>
+
+    <h2>리스트</h2>
+    <ul id="userList"></ul>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+      import {
+        getDatabase,
+        ref,
+        push,
+        onValue,
+        get,
+        update,
+        remove,
+      } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-database.js";
+
+      // 네 프로젝트 설정
+      const firebaseConfig = {
+        apiKey: "AIzaSyBz7kuJvXxiF3vmZIE1uxxphutO-to11So",
+        authDomain: "adminfinenuts.firebaseapp.com",
+        databaseURL: "https://adminfinenuts-default-rtdb.firebaseio.com",
+        projectId: "adminfinenuts",
+        storageBucket: "adminfinenuts.firebasestorage.app",
+        messagingSenderId: "660037315556",
+        appId: "1:660037315556:web:9ca0f1e2d6509ea007b5f1",
+        measurementId: "G-03DFJNL2YM",
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+      const usersRef = ref(db, "users"); // /users 밑에 데이터 저장[web:16][web:20]
+
+      const nameInput = document.getElementById("nameInput");
+      const ageInput = document.getElementById("ageInput");
+      const emailInput = document.getElementById("emailInput");
+
+      const createBtn = document.getElementById("createBtn");
+      const updateBtn = document.getElementById("updateBtn");
+      const deleteBtn = document.getElementById("deleteBtn");
+      const loadBtn = document.getElementById("loadBtn");
+      const userList = document.getElementById("userList");
+
+      // 현재 선택된 user의 key 저장
+      let selectedUserId = null;
+
+      // 공통: 리스트 그리는 함수
+      function renderList(dataObj) {
+        userList.innerHTML = "";
+        selectedUserId = null;
+
+        Object.entries(dataObj).forEach(([id, user]) => {
+          const li = document.createElement("li");
+          li.textContent = `${user.name} / ${user.age} / ${user.email}`;
+          li.dataset.id = id;
+
+          li.onclick = () => {
+            // 선택 표시
+            Array.from(userList.children).forEach((item) =>
+              item.classList.remove("selected")
+            );
+            li.classList.add("selected");
+
+            // 현재 선택된 id 저장
+            selectedUserId = id;
+
+            // input에 값 채우기
+            nameInput.value = user.name || "";
+            ageInput.value = user.age || "";
+            emailInput.value = user.email || "";
+          };
+
+          userList.appendChild(li);
+        });
+      }
+
+      // 1) 등록 (Create)
+      createBtn.onclick = async () => {
+        const name = nameInput.value.trim();
+        const age = ageInput.value.trim();
+        const email = emailInput.value.trim();
+
+        if (!name || !age || !email) {
+          alert("이름, 나이, 이메일을 모두 입력하세요.");
+          return;
+        }
+
+        await push(usersRef, {
+          name,
+          age: Number(age),
+          email,
+          createdAt: Date.now(),
+        }); // 새 child 추가[web:17][web:72]
+
+        // 입력창 초기화
+        nameInput.value = "";
+        ageInput.value = "";
+        emailInput.value = "";
+      };
+
+      // 2) 읽기 (Read) - 버튼으로 한 번 읽기
+      loadBtn.onclick = async () => {
+        const snapshot = await get(usersRef); // /users 전체[web:17]
+        const data = snapshot.val() || {};
+        renderList(data);
+      };
+
+      // 3) 수정 (Update) - 선택된 id 기준[web:17][web:73]
+      updateBtn.onclick = async () => {
+        if (!selectedUserId) {
+          alert("수정할 항목을 리스트에서 먼저 선택하세요.");
+          return;
+        }
+
+        const name = nameInput.value.trim();
+        const age = ageInput.value.trim();
+        const email = emailInput.value.trim();
+
+        if (!name || !age || !email) {
+          alert("이름, 나이, 이메일을 모두 입력하세요.");
+          return;
+        }
+
+        const userRef = ref(db, `users/${selectedUserId}`);
+        await update(userRef, {
+          name,
+          age: Number(age),
+          email,
+          updatedAt: Date.now(),
+        });
+
+        alert("수정 완료");
+      };
+
+      // 4) 삭제 (Delete) - 선택된 id 기준[web:17][web:76]
+      deleteBtn.onclick = async () => {
+        if (!selectedUserId) {
+          alert("삭제할 항목을 리스트에서 먼저 선택하세요.");
+          return;
+        }
+
+        const confirmDelete = confirm("정말 삭제하시겠습니까?");
+        if (!confirmDelete) return;
+
+        const userRef = ref(db, `users/${selectedUserId}`);
+        await remove(userRef);
+
+        // 선택 해제 및 input 비우기
+        selectedUserId = null;
+        nameInput.value = "";
+        ageInput.value = "";
+        emailInput.value = "";
+      };
+
+      // 5) 옵션: 실시간으로 리스트 자동 갱신[web:17][web:23]
+      onValue(usersRef, (snapshot) => {
+        const data = snapshot.val() || {};
+        renderList(data);
+      });
+    </script>
+  </body>
+</html>
